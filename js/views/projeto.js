@@ -1,6 +1,6 @@
 /* Detalhe do Projeto — banner com nome/formato/status, linha de KPIs,
    e duas colunas: Mídias vinculadas + Links do projeto (principal) e
-   Histórico + Demandas abertas (lateral).
+   Anotações + Histórico + Demandas abertas (lateral).
    Inclui editar/excluir do projeto e de cada item das listas. */
 
 import { store } from "../data/store.js";
@@ -12,6 +12,8 @@ import { openModal, fieldText, fieldSelect, readValue } from "../ui/modal.js";
 import { abrirNovoProjeto, abrirNovaMidia, abrirNovoHistorico, abrirNovaDemanda } from "./cadastros.js";
 import { hashVoltar } from "../ui/nav-history.js";
 import { pctProjeto, progressoHtml } from "./protocolo.js";
+import { cadernoToolbarHtml, ligarCadernoToolbar } from "./caderno.js";
+import { usuarioEditor } from "../data/auth.js";
 import { temAbas, listaPartes, rotuloParte, abasPartesHtml, resumoPartesHtml, painelParteHtml, ligarPartes, etiquetasPartesHtml } from "./projeto-partes.js";
 
 const TIPOS_LINK = ["Vimeo", "YouTube", "Site", "Drive", "Instagram", "Outro"];
@@ -100,6 +102,15 @@ export async function renderProjeto(app, id, aba = "") {
       <!-- COLUNA LATERAL -->
       <div class="proj-col-side">
         <section class="section">
+          <div class="section-head"><h2>Anotações</h2>
+            <span class="proj-notas-status" id="notas-status"></span></div>
+          <div class="caderno-wrap proj-notas">
+            ${cadernoToolbarHtml("notas-tb")}
+            <div id="notas-editor" class="caderno-editor proj-notas-editor" contenteditable="${!!usuarioEditor()}">${projeto.anotacoes || ""}</div>
+          </div>
+        </section>
+
+        <section class="section">
           <div class="section-head"><h2>Histórico</h2>
             <button class="btn btn-ghost edit-only" data-act="novo-historico">+ Novo</button></div>
           <div class="list-card timeline-card">
@@ -159,6 +170,9 @@ export async function renderProjeto(app, id, aba = "") {
   app.querySelectorAll(".proj-cols [data-act]").forEach((btn) =>
     btn.addEventListener("click", () => acoes[btn.dataset.act]?.(btn))
   );
+
+  // anotações livres do projeto (salva sozinho no Firestore, campo projeto.anotacoes)
+  ligarAnotacoes(app, projeto);
 
   // "mostrar concluídas" (demandas)
   const btnVerConcluidas = app.querySelector("#ver-concluidas");
@@ -352,3 +366,41 @@ function demandaRow(d, listas) {
     ${acoesRow("d", d.id)}
   </div>`;
 }
+
+// Anotações: caderno livre por projeto. Grava 1s depois da última tecla,
+// ao sair do editor e antes de trocar de página.
+function ligarAnotacoes(app, projeto) {
+  const editor = app.querySelector("#notas-editor");
+  const status = app.querySelector("#notas-status");
+  if (!editor) return;
+  ligarCadernoToolbar(app.querySelector("#notas-tb"), editor);
+  if (!usuarioEditor()) return;
+
+  let salvo = projeto.anotacoes || "";
+  let timer = null;
+  const salvar = async () => {
+    clearTimeout(timer); timer = null;
+    const html = editor.innerText.trim() ? editor.innerHTML : "";
+    if (html === salvo) return;
+    status.textContent = "Salvando…";
+    try {
+      await store.updateProjeto(projeto.id, { anotacoes: html });
+      salvo = html;
+      projeto.anotacoes = html;
+      if (editor.isConnected) status.textContent = "Salvo";
+    } catch (err) {
+      console.error(err);
+      status.textContent = "Erro ao salvar";
+    }
+  };
+  editor.addEventListener("input", () => {
+    status.textContent = "Editando…";
+    clearTimeout(timer);
+    timer = setTimeout(salvar, 1000);
+  });
+  editor.addEventListener("blur", () => { if (timer) salvar(); });
+  window.addEventListener("hashchange", () => { if (timer) salvar(); }, { once: true });
+  notasPendentes = () => !!timer && editor.isConnected && (salvar(), true);
+}
+let notasPendentes = () => false;
+window.addEventListener("beforeunload", (e) => { if (notasPendentes()) e.preventDefault(); });

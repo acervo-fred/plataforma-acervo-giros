@@ -1335,6 +1335,14 @@ a.proj-chip:hover { border-color: var(--accent); background: #d9eee2; }
   color: var(--text-faint); pointer-events: none;
 }
 
+/* Anotações do projeto (caderno livre na coluna lateral) */
+.proj-notas-status { font-size: 12px; color: var(--text-faint); }
+.proj-notas-editor {
+  min-height: 140px; max-height: 420px; resize: vertical;
+  padding: 12px 16px; font-size: 13.5px; line-height: 1.6;
+}
+.proj-notas-editor:empty::before { content: "Anotações livres sobre este projeto…"; }
+
 /* fita rows compactas */
 .fita-row { padding: 6px 14px; gap: 10px; }
 .fita-row .lr-main { display: flex; align-items: center; gap: 8px; min-width: 0; }
