@@ -806,6 +806,15 @@ a.proj-chip:hover { border-color: var(--accent); background: #d9eee2; }
 }
 .protocolo-secao[open] > summary::before { transform: rotate(90deg); }
 .protocolo-secao .ps-count { font-weight: 500; font-size: 12.5px; color: var(--text-faint); }
+/* Estrutura V3: nome real da pasta (01_BRUTOS…) + descrição curta,
+   agrupado em IN/ OUT/ PROJETOS/ */
+.protocolo-secao .ps-title { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13.5px; letter-spacing: 0.01em; }
+.protocolo-secao .ps-desc { flex: 1; font-weight: 400; font-size: 12.5px; color: var(--text-soft); margin-left: 6px; }
+.protocolo-grupo { margin: 22px 0 8px; font-size: 15px; font-weight: 650; display: flex; align-items: baseline; gap: 8px; }
+.protocolo-grupo:first-child { margin-top: 4px; }
+.protocolo-grupo-nome { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--accent); }
+.protocolo-tree .tm-node-nome { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+.proto-node-desc { font-family: var(--font-body); color: var(--text-faint); font-size: 12px; margin-left: 6px; }
 .protocolo-secao .tm-tree.protocolo-tree { border: none; border-radius: 0; border-top: 1px solid var(--border); }
 
 /* árvore estilo Finder — reaproveita .tm-tree/.tm-node-row (pasta-tree.js),

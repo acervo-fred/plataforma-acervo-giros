@@ -17,7 +17,7 @@
 
 import * as mock from "./mock.js";
 import { USE_FIRESTORE } from "../config/firebase-config.js";
-import { protocoloZerado, idsFolha } from "./protocolo-arquivamento.js";
+import { protocoloZerado, idsFolha, CAMPO_PROTOCOLO, converterProtocoloV1 } from "./protocolo-arquivamento.js";
 
 const LS_KEY = "acervo-giros-db-v1";
 
@@ -208,32 +208,33 @@ const mockStore = {
   async getProtocolo(projetoId) {
     const p = db.projetos.find((x) => x.id === projetoId);
     if (!p) return null;
-    if (!p.protocoloArquivamento) {
-      p.protocoloArquivamento = protocoloZerado();
+    if (!p[CAMPO_PROTOCOLO]) {
+      // checklist antigo (se houver) convertido pra V3; o antigo fica guardado
+      p[CAMPO_PROTOCOLO] = converterProtocoloV1(p.protocoloArquivamento);
       persistir();
     }
-    return structuredClone(p.protocoloArquivamento);
+    return structuredClone(p[CAMPO_PROTOCOLO]);
   },
   // campo: "created" | "organized". Regra: organized=true força created=true;
   // created=false limpa organized também.
   async setProtocoloItem(projetoId, itemId, campo, valor) {
     const p = db.projetos.find((x) => x.id === projetoId);
     if (!p) return false;
-    if (!p.protocoloArquivamento) p.protocoloArquivamento = protocoloZerado();
-    const atual = p.protocoloArquivamento[itemId] || { created: false, organized: false };
+    if (!p[CAMPO_PROTOCOLO]) p[CAMPO_PROTOCOLO] = converterProtocoloV1(p.protocoloArquivamento);
+    const atual = p[CAMPO_PROTOCOLO][itemId] || { created: false, organized: false };
     const patch = campo === "organized"
       ? (valor ? { organized: true, created: true } : { organized: false })
       : (valor ? { created: true } : { created: false, organized: false });
-    p.protocoloArquivamento[itemId] = { ...atual, ...patch };
+    p[CAMPO_PROTOCOLO][itemId] = { ...atual, ...patch };
     persistir();
     return true;
   },
   async setProtocoloNota(projetoId, itemId, texto) {
     const p = db.projetos.find((x) => x.id === projetoId);
     if (!p) return false;
-    if (!p.protocoloArquivamento) p.protocoloArquivamento = protocoloZerado();
-    const atual = p.protocoloArquivamento[itemId] || { created: false, organized: false, nota: "" };
-    p.protocoloArquivamento[itemId] = { ...atual, nota: texto };
+    if (!p[CAMPO_PROTOCOLO]) p[CAMPO_PROTOCOLO] = converterProtocoloV1(p.protocoloArquivamento);
+    const atual = p[CAMPO_PROTOCOLO][itemId] || { created: false, organized: false, nota: "" };
+    p[CAMPO_PROTOCOLO][itemId] = { ...atual, nota: texto };
     persistir();
     return true;
   },
@@ -241,13 +242,13 @@ const mockStore = {
   async setProtocoloTodos(projetoId, campo, valor) {
     const p = db.projetos.find((x) => x.id === projetoId);
     if (!p) return false;
-    if (!p.protocoloArquivamento) p.protocoloArquivamento = protocoloZerado();
+    if (!p[CAMPO_PROTOCOLO]) p[CAMPO_PROTOCOLO] = converterProtocoloV1(p.protocoloArquivamento);
     const patch = campo === "organized"
       ? (valor ? { organized: true, created: true } : { organized: false })
       : (valor ? { created: true } : { created: false, organized: false });
     for (const id of idsFolha()) {
-      const atual = p.protocoloArquivamento[id] || { created: false, organized: false, nota: "" };
-      p.protocoloArquivamento[id] = { ...atual, ...patch };
+      const atual = p[CAMPO_PROTOCOLO][id] || { created: false, organized: false, nota: "" };
+      p[CAMPO_PROTOCOLO][id] = { ...atual, ...patch };
     }
     persistir();
     return true;
@@ -353,7 +354,7 @@ const mockStore = {
       observacoes: dados.observacoes || "",
       capa: dados.capa || "",
       linksExternos: dados.linksExternos || [],
-      protocoloArquivamento: protocoloZerado(),
+      [CAMPO_PROTOCOLO]: protocoloZerado(),
     };
     db.projetos.push(novo);
     persistir();

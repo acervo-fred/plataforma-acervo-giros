@@ -1,6 +1,7 @@
 /* Protocolo de Arquivamento — checklist de organização de pastas de um
-   projeto: 12 seções fixas em acordeão, árvore estilo Finder (ícone de
-   pasta + indentação), cada item-folha com dois estados (Criada /
+   projeto na Estrutura de Pastas V3 (IN 01–11 / OUT 12–18 / PROJETOS
+   19–22) — 22 seções em acordeão agrupadas por IN/OUT/PROJETOS, árvore
+   estilo Finder (ícone de pasta + indentação), cada item-folha com dois estados (Criada /
    Organizada) e uma observação livre, barra de progresso geral, painel
    estático com as 6 fases do processo, botões de marcação em massa,
    criação real das pastas no computador (File System Access API) e
@@ -10,7 +11,7 @@
 import { store } from "../data/store.js";
 import { esc, compararNomes, toast } from "../ui/dom.js";
 import { suportaSelecaoPastas } from "../ui/pasta-tree.js";
-import { SECOES_PROTOCOLO, FASES_PROCESSO, idsFolha, idsFolhaDaSecao } from "../data/protocolo-arquivamento.js";
+import { SECOES_PROTOCOLO, GRUPOS_PROTOCOLO, FASES_PROCESSO, idsFolha, idsFolhaDaSecao, protocoloDoProjeto } from "../data/protocolo-arquivamento.js";
 import { hashVoltar } from "../ui/nav-history.js";
 
 const FOLDER_ICON = `<svg class="tm-node-ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>`;
@@ -54,7 +55,7 @@ export async function renderProtocolo(app, projetoId) {
 // começar o processo, não é a mesma coisa que "nada feito ainda".
 // Exportado: reaproveitado pelo KPI de Arquivamento na tela do Projeto.
 export function pctProjeto(p) {
-  const dados = p.protocoloArquivamento || {};
+  const dados = protocoloDoProjeto(p);
   const leafs = idsFolha();
   const organized = leafs.filter((id) => dados[id]?.organized).length;
   const created = leafs.filter((id) => dados[id]?.created && !dados[id]?.organized).length;
@@ -157,7 +158,9 @@ function renderChecklist(app, projeto, protocolo) {
     ${fasesBlocoHtml(fasesConcluidas)}
 
     <div id="protocolo-secoes">
-      ${SECOES_PROTOCOLO.map((s) => secaoHtml(s, protocolo)).join("")}
+      ${GRUPOS_PROTOCOLO.map((g) => `
+        <h3 class="protocolo-grupo"><span class="protocolo-grupo-nome">${esc(g.id)}/</span> <span class="section-hint">${esc(g.desc)}</span></h3>
+        ${SECOES_PROTOCOLO.filter((s) => s.grupo === g.id).map((s) => secaoHtml(s, protocolo)).join("")}`).join("")}
     </div>
   `;
 
@@ -205,31 +208,27 @@ function ligarFases(app, projetoId, fasesConcluidas) {
 function secaoHtml(secao, protocolo) {
   const leafs = idsFolhaDaSecao(secao);
   const done = leafs.filter((id) => protocolo[id]?.organized).length;
+  // seção sem subpastas (ex.: 01_BRUTOS) é ela mesma o item marcável
+  const corpo = secao.items.length
+    ? secao.items.map((item) => itemHtml(item, protocolo, 0)).join("")
+    : itemHtml({ ...secao, desc: "" }, protocolo, 0); // descrição já está no cabeçalho
   return `<details class="protocolo-secao" data-leafs="${esc(JSON.stringify(leafs))}">
     <summary>
-      <span class="ps-title">${esc(secao.id)}. ${esc(secao.title)}</span>
+      <span class="ps-title">${esc(secao.pasta)}</span>
+      <span class="ps-desc">${esc(secao.desc || "")}</span>
       <span class="ps-count">${done}/${leafs.length} feitas</span>
     </summary>
-    <div class="tm-tree protocolo-tree">
-      ${leafs.length ? secao.items.map((item) => itemHtml(item, protocolo, 0)).join("")
-        : `<div class="empty">Sem itens nesta seção.</div>`}
-    </div>
+    <div class="tm-tree protocolo-tree">${corpo}</div>
   </details>`;
 }
 
 function itemHtml(item, protocolo, nivel) {
   const indent = 12 + nivel * 20;
-  if (item.children) {
-    return `<div class="tm-node-row" style="padding-left:${indent}px">
-      ${FOLDER_ICON}
-      <span class="tm-node-nome" style="font-weight:650" title="${esc(item.name)}">${esc(item.name)}</span>
-    </div>${item.children.map((c) => itemHtml(c, protocolo, nivel + 1)).join("")}`;
-  }
   const estado = protocolo[item.id] || { created: false, organized: false, nota: "" };
-  const titulo = `${item.id} ${item.name}${item.desc ? ` — ${item.desc}` : ""}`;
+  const titulo = `${item.pasta}${item.desc ? ` — ${item.desc}` : ""}`;
   return `<div class="tm-node-row protocolo-node" data-item="${esc(item.id)}" style="padding-left:${indent}px">
     ${FOLDER_ICON}
-    <span class="tm-node-nome" title="${esc(titulo)}">${esc(item.id)} ${esc(item.name)}</span>
+    <span class="tm-node-nome" title="${esc(titulo)}">${esc(item.pasta)}${item.desc ? ` <span class="proto-node-desc">${esc(item.desc)}</span>` : ""}</span>
     <input type="text" class="input proto-node-nota edit-only-inert" data-nota="${esc(item.id)}" placeholder="Observação…" value="${esc(estado.nota || "")}" />
     <div class="protocolo-toggles edit-only-inert">
       <button type="button" class="proto-toggle ${estado.created ? "is-on" : ""}" data-item="${esc(item.id)}" data-campo="created">Criada</button>
@@ -246,7 +245,7 @@ function patchDe(campo, valor) {
     : (valor ? { created: true } : { created: false, organized: false });
 }
 
-// ids como "11.1.1" são literais dentro de aspas no seletor — não
+// ids como "03.1" são literais dentro de aspas no seletor — não
 // precisam de escape (CSS só exigiria escape fora de um valor citado)
 function aplicarPatchNoDom(app, itemId, estadoNovo) {
   const linha = app.querySelector(`.protocolo-node[data-item="${itemId}"]`);
@@ -363,18 +362,15 @@ async function criarTodasAsPastas(app, btn, projeto, protocolo) {
   btn.disabled = true;
   btn.textContent = "Criando pastas…";
   try {
+    // mesma árvore do __PROJETO_TEMPLATE_v3: Projeto/IN/01_BRUTOS,
+    // Projeto/IN/03_ARQUIVOS/03.1_ALTA… — as 22 pastas sempre, mesmo vazias
     const projPasta = await raiz.getDirectoryHandle(nomeSeguro(projeto.nome), { create: true });
-    for (const secao of SECOES_PROTOCOLO) {
-      if (!secao.items.length) continue;
-      const secPasta = await projPasta.getDirectoryHandle(nomeSeguro(`${secao.id}. ${secao.title}`), { create: true });
-      for (const item of secao.items) {
-        if (item.children) {
-          const grupoPasta = await secPasta.getDirectoryHandle(nomeSeguro(`${item.id} ${item.name}`), { create: true });
-          for (const c of item.children) {
-            await grupoPasta.getDirectoryHandle(nomeSeguro(`${c.id} ${c.name}`), { create: true });
-          }
-        } else {
-          await secPasta.getDirectoryHandle(nomeSeguro(`${item.id} ${item.name}`), { create: true });
+    for (const grupo of GRUPOS_PROTOCOLO) {
+      const grupoPasta = await projPasta.getDirectoryHandle(grupo.id, { create: true });
+      for (const secao of SECOES_PROTOCOLO.filter((x) => x.grupo === grupo.id)) {
+        const secPasta = await grupoPasta.getDirectoryHandle(secao.pasta, { create: true });
+        for (const item of secao.items) {
+          await secPasta.getDirectoryHandle(item.pasta, { create: true });
         }
       }
     }
@@ -417,22 +413,21 @@ async function exportarPdf(btn, projeto, protocolo) {
       const estado = protocolo[item.id] || { created: false, organized: false, nota: "" };
       const marca = estado.organized ? "[x]" : estado.created ? "[~]" : "[ ]";
       const status = estado.organized ? "Organizada" : estado.created ? "Criada" : "Não iniciada";
-      linha(`${marca} ${item.id} ${item.name} — ${status}`, { indent });
+      linha(`${marca} ${item.pasta} — ${status}`, { indent });
       if (estado.nota) linha(`Obs.: ${estado.nota}`, { indent: indent + 14, size: 9, cor: 90 });
     };
 
-    for (const secao of SECOES_PROTOCOLO) {
-      if (!secao.items.length) continue;
-      linha(`${secao.id}. ${secao.title}`, { bold: true, size: 12, alturaLinha: 18 });
-      for (const item of secao.items) {
-        if (item.children) {
-          linha(item.name, { bold: true, indent: 14 });
-          for (const c of item.children) linhaItem(c, 28);
+    for (const grupo of GRUPOS_PROTOCOLO) {
+      linha(`${grupo.id}/  ${grupo.desc}`, { bold: true, size: 13, alturaLinha: 20 });
+      for (const secao of SECOES_PROTOCOLO.filter((x) => x.grupo === grupo.id)) {
+        if (secao.items.length) {
+          linha(secao.pasta, { bold: true, size: 11, indent: 10, alturaLinha: 16 });
+          for (const item of secao.items) linhaItem(item, 24);
         } else {
-          linhaItem(item, 14);
+          linhaItem(secao, 10);
         }
       }
-      y += 6;
+      y += 8;
     }
 
     doc.save(nomeSeguro(`${projeto.nome} - Protocolo de Arquivamento.pdf`));

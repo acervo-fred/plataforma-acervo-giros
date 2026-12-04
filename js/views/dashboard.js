@@ -7,7 +7,7 @@
 import { store } from "../data/store.js";
 import { esc } from "../ui/dom.js";
 import { badgeFromLista, corDoValor } from "../ui/badges.js";
-import { idsFolha } from "../data/protocolo-arquivamento.js";
+import { idsFolha, protocoloDoProjeto } from "../data/protocolo-arquivamento.js";
 
 export async function renderDashboard(app) {
   const [projetos, midias, demandas, fitas, listas] = await Promise.all([
@@ -49,7 +49,7 @@ export async function renderDashboard(app) {
   const foldersProtocolo = idsFolha();
   let arqOrganizadas = 0, arqCriadas = 0, arqTotalItens = 0;
   for (const p of projetos) {
-    const dados = p.protocoloArquivamento || {};
+    const dados = protocoloDoProjeto(p);
     for (const id of foldersProtocolo) {
       arqTotalItens++;
       if (dados[id]?.organized) arqOrganizadas++;

@@ -14,7 +14,7 @@ import {
 
 import { firebaseConfig, COLLECTIONS } from "../config/firebase-config.js";
 import { listas as listasDefault, organizacaoGlossario as glossarioDefault } from "./mock.js";
-import { protocoloZerado, idsFolha } from "./protocolo-arquivamento.js";
+import { protocoloZerado, idsFolha, CAMPO_PROTOCOLO, converterProtocoloV1 } from "./protocolo-arquivamento.js";
 
 const app = initializeApp(firebaseConfig);
 const fdb = getFirestore(app);
@@ -179,16 +179,20 @@ export const firestoreStore = {
     const ref = doc(fdb, COLLECTIONS.projetos, projetoId);
     const snap = await getDoc(ref);
     if (!snap.exists()) return null;
-    const existente = snap.data().protocoloArquivamento;
-    if (existente) return existente;
-    // projeto anterior a este recurso — inicializa zerado na primeira visita
-    const zerado = protocoloZerado();
-    await updateDoc(ref, { protocoloArquivamento: zerado });
-    return zerado;
+    const dados = snap.data();
+    if (dados[CAMPO_PROTOCOLO]) return dados[CAMPO_PROTOCOLO];
+    // primeira visita na estrutura V3: converte o checklist antigo (que
+    // continua guardado em protocoloArquivamento) ou nasce zerado
+    const novo = converterProtocoloV1(dados.protocoloArquivamento);
+    // leitor (sem permissão de escrita) vê a conversão igual; ela só fica
+    // gravada quando um editor abrir o projeto
+    try { await updateDoc(ref, { [CAMPO_PROTOCOLO]: novo }); }
+    catch (err) { console.warn("Protocolo V3 não gravado (sem permissão de escrita?)", err?.code || err); }
+    return novo;
   },
   // campo: "created" | "organized". Regra: organized=true força created=true;
   // created=false limpa organized também. Grava só o item tocado (FieldPath,
-  // porque os ids como "11.1.1" têm ponto — uma string "a.b.c" seria lida
+  // porque os ids como "03.1" têm ponto — uma string "a.b.c" seria lida
   // como aninhamento, não como chave literal).
   async setProtocoloItem(projetoId, itemId, campo, valor) {
     const ref = doc(fdb, COLLECTIONS.projetos, projetoId);
@@ -197,14 +201,14 @@ export const firestoreStore = {
       : (valor ? { created: true } : { created: false, organized: false });
     const args = [];
     for (const [k, v] of Object.entries(patch)) {
-      args.push(new FieldPath("protocoloArquivamento", itemId, k), v);
+      args.push(new FieldPath(CAMPO_PROTOCOLO, itemId, k), v);
     }
     await updateDoc(ref, ...args);
     return true;
   },
   async setProtocoloNota(projetoId, itemId, texto) {
     const ref = doc(fdb, COLLECTIONS.projetos, projetoId);
-    await updateDoc(ref, new FieldPath("protocoloArquivamento", itemId, "nota"), texto);
+    await updateDoc(ref, new FieldPath(CAMPO_PROTOCOLO, itemId, "nota"), texto);
     return true;
   },
   // aplica o mesmo campo/valor (e a mesma regra de negócio) a todo item-folha,
@@ -217,7 +221,7 @@ export const firestoreStore = {
     const args = [];
     for (const id of idsFolha()) {
       for (const [k, v] of Object.entries(patch)) {
-        args.push(new FieldPath("protocoloArquivamento", id, k), v);
+        args.push(new FieldPath(CAMPO_PROTOCOLO, id, k), v);
       }
     }
     await updateDoc(ref, ...args);
@@ -320,7 +324,7 @@ export const firestoreStore = {
       formato: d.formato || "Longa-metragem", temporadas: d.temporadas || null, episodios: d.episodios || null,
       partes: d.partes || [], observacoes: d.observacoes || "",
       capa: d.capa || "", linksExternos: d.linksExternos || [],
-      protocoloArquivamento: protocoloZerado(),
+      [CAMPO_PROTOCOLO]: protocoloZerado(),
     });
     return { id: ref.id, ...d };
   },
